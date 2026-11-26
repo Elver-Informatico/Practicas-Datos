@@ -8,12 +8,44 @@ void replaceExtensionByIdx(const char *fileName, char * indexName) {
 
 
 bool createTable(const char * tableName) {
-    return true;
-    }
+    FILE * archivo;
 
-bool createIndex(const char *indexName) {
+    if(tableName == NULL ) {
+	return false;
+    }
+    if((archivo = fopen(tableName, "rb")) != NULL) {
+    	return true;
+    }
+    else {
+	int header = -1;
+	archivo = fopen(tableName, "wb");
+	fwrite(&header, sizeof(int), 1, archivo);
+	fclose(archivo);
+    }
+    
     return true;
 }
+
+bool createIndex(const char *indexName) {
+    FILE * archivo;
+
+    if(indexName == NULL ) {
+	return false;
+    }
+    if((archivo = fopen(indexName, "rb")) != NULL) {
+    	return true;
+    }
+    else {
+	int header = -1;
+	archivo = fopen(indexName, "wb");
+	fwrite(&header, sizeof(int), 1, archivo);
+	fwrite(&header, sizeof(int), 1, archivo);
+	fclose(archivo);
+    }
+    
+    return true;
+}
+
 void printnode(size_t _level, size_t level,
                FILE * indexFileHandler, int node_id, char side) {
     Node node;
