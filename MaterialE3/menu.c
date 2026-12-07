@@ -1,76 +1,91 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 
 #include "utils.h"
 
 static int ShowMainMenu();
-static int ShowUseMenu();
-static void ShowInsertMenu();
-static void ShowPrintMenu();
+static char *ShowUseMenu();
+static void ShowInsertMenu(char *tableName);
+static void ShowPrintMenu(char *tableName);
 
-Book *book_create(char *key, char *title);
-Book *book_create(char *key, char *title){
-    Book *b = NULL;
+/* Función auxiliar para obtener el nombre del fichero de índice (.idx) a partir de la tabla (.dat) */
+static void getIndexName(const char *tableName, char *indexName) {
+    strcpy(indexName, tableName);
+    char *dot = strrchr(indexName, '.');
+    if (dot != NULL) {
+        strcpy(dot, ".idx");
+    } else {
+        strcat(indexName, ".idx");
+    }
+}
 
-    b = (Book*)calloc(1, sizeof(Book));
+Book *book_create(char *key, char *title) {
+    Book *b = (Book *)calloc(1, sizeof(Book));
     if (b == NULL) {
         return NULL;
     }
+
+    strncpy(b->book_id, key, PK_SIZE);
+    b->title_len = strlen(title);
     
-    strcpy(b->book_id, key);
-    strcpy(b->title, title);
-
-    b->title_len = (size_t)len(title);
-
+    b->title = (char *)malloc((b->title_len + 1) * sizeof(char));
+    if (b->title == NULL) {
+        free(b);
+        return NULL;
+    }
+    
     return b;
 }
 
-void book_free(Book *book);
-void book_free(Book *book){
-    if(book){
+void book_free(Book *book) {
+    if (book) {
+        if (book->title) free(book->title);
         free(book);
     }
 }
 
-
 int main(void) {
-    int use_check, nChoice = 0;
+    int nChoice = 0;
+    char *newTable;
+    char *tableName = NULL;
 
     do {
         nChoice = ShowMainMenu();
         switch (nChoice) {
             case 1: {
-                use_check = ShowUseMenu();
-            }
+                newTable = ShowUseMenu();
+                if (newTable != NULL) {
+                    if (tableName != NULL) {
+                        free(tableName);
+                    }
+                    tableName = newTable;
+                }
                 break;
+            }
 
             case 2: {
-                if(use_check == 1) {
-		            ShowInsertMenu();
-                }
-                else {
-                    printf("Select a table with 'use' before Inserting\n");
-                }    
-            }
+                ShowInsertMenu(tableName);
                 break;
+            }
 
             case 3: {
-                if(use_check == 1) {      
-		            ShowPrintMenu();
-                }
-                else {
-                    printf("Select a table with 'use' before Printing\n");
-                } 
+                ShowPrintMenu(tableName);
+                break;
             }
-		    break;
 
             case 4: {
+                if (tableName != NULL) {
+                    free(tableName);
+                    tableName = NULL;
+                }
                 printf("Bye Bye\n\n");
-            }
                 break;
+            }
         }
     } while (nChoice != 4);
+
     return 0;
 }
 
@@ -80,18 +95,16 @@ int ShowMainMenu() {
 
     do {
         printf("Choose sub-menu\n");
-
         printf(" (1) Use\n"
                " (2) Insert\n"
                " (3) Print\n"
                " (4) Exit\n\n"
                "Enter a number that corresponds to your choice > ");
-        if (!fgets(buf, 16, stdin))
-            /* reading input failed, give up: */
-            nSelected =0;
-        else
-            /* have some input, convert it to integer: */
+        if (!fgets(buf, sizeof(buf), stdin)) {
+            nSelected = 0;
+        } else {
             nSelected = atoi(buf);
+        }
         printf("\n");
 
         if ((nSelected < 1) || (nSelected > 4)) {
@@ -102,220 +115,95 @@ int ShowMainMenu() {
     return nSelected;
 }
 
-int ShowUseMenu() {
+char *ShowUseMenu() {
     char buf[100];
-    int used = 0;
+    char *tableName = NULL;
 
     printf("Enter the name of the data table: ");
-    if (!fgets(buf, 100, stdin)){
-        /* reading input failed, give up: */ 
-        printf("reading input failed\n");
-        return used;
-    } else {
-        /* have some input: */
-        if(createTable(buf) == true) {
-            used = 1;
-        }
-        else { 
-            printf("createTable failed\n");
-        }
-    } 
-    printf("\n");
+    if (!fgets(buf, sizeof(buf), stdin)) {
+        printf("reading input failed\n\n");
+        return NULL;
+    }
 
-    return used;
+    /* Eliminar el salto de línea final */
+    buf[strcspn(buf, "\r\n")] = '\0';
+
+    if (strlen(buf) == 0) {
+        printf("Table name cannot be empty\n\n");
+        return NULL;
+    }
+
+    if (createTable(buf) == true) {
+        tableName = (char *)malloc((strlen(buf) + 1) * sizeof(char));
+        if (tableName == NULL) {
+            fprintf(stderr, "Memory allocation error\n\n");
+            return NULL;
+        }
+        strcpy(tableName, buf);
+        printf("\n");
+        return tableName;
+    } else {
+        printf("createTable failed\n\n");
+        return NULL;
+    }
 }
 
-void ShowInsertMenu() {
-    char key[PK_SIZE];
+void ShowInsertMenu(char *tableName) {
+    char keyBuf[16];
     char title[100];
+    char indexName[100];
+    Book *book = NULL;
 
-    printf("Enter the key of the book: ");
-    if (!fgets(key, PK_SIZE, stdin)){
-        /* reading input failed, give up: */ 
-        printf("reading key failed\n");
+    if (!tableName) {
+        fprintf(stderr, "Error: Select a table with 'Use' before inserting\n\n");
         return;
     }
-    printf("\nEnter the title of the book: ");
-    if (!fgets(title, 100, stdin)){
-        /* reading input failed, give up: */ 
-        printf("reading title failed\n");
+
+    printf("Enter the key of the book: ");
+    if (!fgets(keyBuf, sizeof(keyBuf), stdin)) {
+        printf("reading key failed\n\n");
         return;
+    }
+    keyBuf[strcspn(keyBuf, "\r\n")] = '\0';
+
+    if (strlen(keyBuf) != PK_SIZE) {
+        fprintf(stderr, "Error: Key must be %d characters long\n\n", PK_SIZE);
+        return;
+    }
+
+    printf("\nEnter the title of the book: ");
+    if (!fgets(title, sizeof(title), stdin)) {
+        printf("reading title failed\n\n");
+        return;
+    }
+    title[strcspn(title, "\r\n")] = '\0';
     printf("\n");
 
-    addTableEntry(book_create(key, title), )
+    book = book_create(keyBuf, title);
+    if (!book) {
+        fprintf(stderr, "Error creating book in memory\n\n");
+        return;
+    }
 
-    return;
+    getIndexName(tableName, indexName);
+
+    if (addTableEntry(book, tableName, indexName) == false) {
+        fprintf(stderr, "Error inserting book into table\n\n");
+    }
+
+    book_free(book);
 }
 
-/*
+void ShowPrintMenu(char *tableName) {
+    char indexName[100];
 
-void Stock() {
-    SQLQuery("select quantityinstock from products where productcode = '%s';", "ProductId", NULL, 0);
+    if (!tableName) {
+        fprintf(stderr, "Error: Select a table with 'Use' before printing\n\n");
+        return;
+    }
+
+    getIndexName(tableName, indexName);
+
+    printTree(4, indexName);
+    printf("\n");
 }
-
-void Find() {
-    SQLQuery("select productcode, productname from products where productname LIKE '%%%s%%' ORDER BY productcode;", "Nombre del producto", NULL, 0);
-}
-
-int ShowCustomersSubMenu() {
-    int nSelected = 0;
-    char buf[16];
-
-    do {
-
-        printf(" (1) Find\n"
-               " (2) List Products\n"
-               " (3) Balance\n"
-               " (4) Back\n\n");
-
-        printf("Enter a number that corresponds to your choice > ");
-        if (!fgets(buf, 16, stdin))
-            /* reading input failed, give up:  
-            nSelected =0;
-        else
-            /* have some input, convert it to integer:  
-            nSelected = atoi(buf);
-        printf("\n");
-
-
-        if ((nSelected < 1) || (nSelected > 4)) {
-            printf("You have entered an invalid choice. Please try again\n\n\n");
-        }
-    } while ((nSelected < 1) || (nSelected > 4));
-
-    return nSelected;
-}
-
-/**
- * @brief Shows and processes the fairy menu.
- *
- * This function implements a loop that prints the fairy
- * menu, analyze the user selection and prints
- * the selected fairy tail
- *
- * @return selected option
- * @author rmarabini
-  
-
-void ShowCustomersMenu() {
-    int nChoice = 0;
-
-    do {
-        nChoice = ShowCustomersSubMenu();
-        switch (nChoice) {
-            case 1: {
-                FindCustomers();
-            	break;
-            }
-
-            case 2: {
-                ListProducts();
-            	break;
-            }
-
-            case 3: {
-		Balance();
-		break;
-            }
-
-            case 4: {
-		return;
-            }
-                break;
-
-        }
-    } while (nChoice != 4);
-
-}
-void FindCustomers() {
-    SQLQuery("select customername, contactfirstname, contactlastname, customernumber from customers where contactfirstname LIKE '%%%s%%' OR contactlastname LIKE '%%%s%%' ORDER BY customernumber;", "Nombre de contacto", NULL, 0);
-}
-void ListProducts() {
-    SQLQuery("select productname, SUM(quantityordered) from customers NATURAL JOIN orders NATURAL JOIN orderdetails NATURAL JOIN products where customernumber = '%s' GROUP BY productname ORDER BY MIN(productcode);", "Customernumber", NULL, 0);
-}
-
-void Balance() {
-    SQLQuery("WITH paid_money(paid_money) AS (SELECT SUM(amount) FROM payments WHERE customernumber = '%s' GROUP BY customernumber), total_money(total_money) AS (SELECT SUM(quantityordered*priceeach) FROM orderdetails NATURAL JOIN Orders WHERE customernumber = '%s' GROUP BY customernumber) select (total_money - paid_money) FROM total_money CROSS JOIN paid_money;", "Customernumber", NULL, 0);
-}
-
-int ShowOrdersSubMenu() {
-    int nSelected = 0;
-    char buf[16];
-
-    do {
-
-        printf(" (1) Open\n"
-               " (2) Range\n"
-               " (3) Detail\n"
-               " (4) Back\n\n");
-
-        printf("Enter a number that corresponds to your choice > ");
-        if (!fgets(buf, 16, stdin))
-            /* reading input failed, give up:  
-            nSelected =0;
-        else
-            /* have some input, convert it to integer:  
-            nSelected = atoi(buf);
-        printf("\n");
-
-
-        if ((nSelected < 1) || (nSelected > 4)) {
-            printf("You have entered an invalid choice. Please try again\n\n\n");
-        }
-    } while ((nSelected < 1) || (nSelected > 4));
-
-    return nSelected;
-}
-
-/**
- * @brief Shows and processes the fairy menu.
- *
- * This function implements a loop that prints the fairy
- * menu, analyze the user selection and prints
- * the selected fairy tail
- *
- * @return selected option
- * @author rmarabini
-  
-
-void ShowOrdersMenu() {
-    int nChoice = 0;
-
-    do {
-        nChoice = ShowOrdersSubMenu();
-        switch (nChoice) {
-            case 1: {
-                Open();
-            	break;
-            }
-
-            case 2: {
-                Range();
-            	break;
-            }
-
-            case 3: {
-		Detail();
-		break;
-            }
-
-            case 4: {
-		return;
-            }
-                break;
-
-        }
-    } while (nChoice != 4);
-
-}
-void Open() {
-    SQLQuery("select ordernumber from orders where shippeddate IS NULL ORDER BY ordernumber;", "Ordernumber", NULL, 0);
-}
-void Range() {
-    SQLQuery("select ordernumber, orderdate, shippeddate from orders where orderdate BETWEEN SPLIT_PART('%s', ' - ', 1)::date AND SPLIT_PART('%s', ' - ', 2)::date ORDER BY ordernumber;", "Fechas (YYYY-MM-DD - YYYY-MM-DD)", NULL, 0);
-}
-
-void Detail() {
-    SQLQuery("WITH info AS (SELECT 1 AS orden, 0 AS linea, orderdate::text AS c1, status::text AS c2, NULL::text AS c3 FROM orders WHERE ordernumber = '%s'), coste AS (SELECT 2 AS orden, 0 AS linea, SUM(quantityordered * priceeach)::text AS c1, NULL::text AS c2, NULL::text AS c3 FROM orderdetails WHERE ordernumber = '%s'), prod AS (SELECT 3 AS orden, orderlinenumber AS linea, productcode::text AS c1, quantityordered::text AS c2, priceeach::text AS c3 FROM orderdetails WHERE ordernumber = '%s') SELECT c1, c2, c3 FROM (SELECT * FROM info UNION ALL SELECT * FROM coste UNION ALL SELECT * FROM prod) AS t ORDER BY orden, linea;", "Ordernumber", NULL, 0);
-}
-*/
