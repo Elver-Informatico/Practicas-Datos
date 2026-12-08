@@ -2,7 +2,8 @@ CC = gcc -g
 CFLAGS = -Wall -Wextra -pedantic -ansi
 # LDLIBS = -lodbc
 
-# recompile if this header changes
+all:
+	$(CC) menu.c utils.c -o menu
 run: 
 	$(CC) menu.c utils.c -o menu
 	./menu
