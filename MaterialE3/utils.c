@@ -203,7 +203,7 @@ bool addIndexEntry(char *book_id, int bookOffset, char const *indexName) {
         newNodeId = firstDeleted;
         newNodePos = (long)newNodeId * sizeof(Node) + INDEX_HEADER_SIZE;
 
-        fseek(fp, newNodePos, SEEK_SET);
+        fseek(fp, newNodePos+offsetof(Node, left), SEEK_SET);
         fread(&nextDeleted, sizeof(int), 1, fp);
 
         fseek(fp, sizeof(int), SEEK_SET);
