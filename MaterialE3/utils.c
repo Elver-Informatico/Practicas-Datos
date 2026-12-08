@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include "utils.h"
+#include <stddef.h>
 
 int no_deleted_registers = NO_DELETED_REGISTERS;
 
