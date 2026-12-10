@@ -1,0 +1,10 @@
+CC = gcc -g
+CFLAGS = -Wall -Wextra -pedantic -ansi
+# LDLIBS = -lodbc
+
+all:
+	$(CC) menu.c utils.c -o menu
+run: 
+	$(CC) menu.c utils.c -o menu
+	./menu
+
